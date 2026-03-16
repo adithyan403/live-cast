@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LocalPulse - 3D Planetary Matrix</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@400;600;800&display=swap');
+        
+        :root {
+            --bg-dark: #020205;
+            --card-bg: rgba(10, 15, 30, 0.75);
+            --text-color: #E0E2E5;
+            --accent-primary: #00FFCC;
+            --accent-secondary: #00D2FF;
+            --accent-glow: rgba(0, 255, 204, 0.5);
+            --danger: #FF3366;
+            --warning: #FFB347;
+            --success: #33FF99;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-color);
+            line-height: 1.6;
+            height: 100vh;
+            overflow: hidden; /* Prevent scrolling, full app is layered over globe */
+        }
+
+        #globe-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        /* Overlay UI container built on top of the globe */
+        .ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10;
+            pointer-events: none; /* Let clicks pass through to globe where there is no UI */
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Make specific UI elements clickable */
+        .interactive { pointer-events: auto; }
+
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 20px 30px;
+            background: linear-gradient(180deg, rgba(2,2,5,0.9) 0%, transparent 100%);
+            border-bottom: 1px solid rgba(0, 255, 204, 0.2);
+            flex-wrap: wrap; gap: 20px;
+            backdrop-filter: blur(5px);
+        }
+        
+        .logo-container { display: flex; align-items: center; gap: 20px; }
+        .logo { font-family: 'Orbitron', sans-serif; font-size: 2.2rem; font-weight: 900; color: white; letter-spacing: 1px; text-shadow: 0 0 15px var(--accent-primary); }
+        .logo span { color: var(--accent-primary); }
+        
+        .pulse-indicator {
+            position: relative; width: 20px; height: 20px;
+            background-color: var(--accent-primary);
+            border-radius: 50%;
+            box-shadow: 0 0 20px var(--accent-primary);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .pulse-indicator::after {
+            content: ''; position: absolute; width: 100%; height: 100%;
+            background-color: var(--accent-primary);
+            border-radius: 50%; animation: pulse 1.5s infinite; opacity: 0.7;
+        }
+        @keyframes pulse { 0% { transform: scale(1); opacity: 0.8; } 100% { transform: scale(4); opacity: 0; } }
+
+        /* Manual Search Bar */
+        .search-container {
+            display: flex; align-items: center; gap: 10px;
+            background: rgba(10, 15, 30, 0.8);
+            border: 1px solid rgba(0, 255, 204, 0.4);
+            border-radius: 30px;
+            padding: 5px 15px;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.2);
+            backdrop-filter: blur(10px);
+            transition: all 0.3s;
+        }
+        .search-container:focus-within {
+            box-shadow: 0 0 30px rgba(0, 255, 204, 0.5);
+            border-color: var(--accent-primary);
+        }
+        .search-input {
+            background: transparent; border: none; outline: none;
+            color: white; font-family: 'Orbitron', sans-serif;
+            font-size: 1.1rem; padding: 10px; width: 250px;
+        }
+        .search-input::placeholder { color: rgba(255,255,255,0.4); }
+        .search-btn {
+            background: transparent; border: none; color: var(--accent-primary);
+            cursor: pointer; font-size: 1.5rem; display: flex; align-items: center;
+            transition: 0.3s;
+        }
+        .search-btn:hover { transform: scale(1.2); text-shadow: 0 0 10px var(--accent-primary); }
+
+        /* Left Side Panel for Tabs and Data */
+        .side-panel {
+            position: absolute;
+            left: 30px; top: 120px; bottom: 30px;
+            width: 450px;
+            display: flex; flex-direction: column; gap: 20px;
+        }
+
+        .location-header {
+            background: linear-gradient(90deg, rgba(0, 255, 204, 0.2), transparent);
+            padding: 15px 25px; border-left: 4px solid var(--accent-primary);
+            border-radius: 0 15px 15px 0;
+            backdrop-filter: blur(10px);
+        }
+        .location-header h2 { font-family: 'Orbitron'; font-size: 1.8rem; color: white; letter-spacing: 2px; }
+        .location-header p { color: var(--accent-primary); font-weight: 600; font-size: 0.9rem; margin-top: 5px; letter-spacing: 1px;}
+
+        .tabs { 
+            display: flex; gap: 10px; flex-wrap: wrap; background: rgba(0,0,0,0.4); padding: 10px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.05);
+        }
+        .tab-btn {
+            background: transparent; color: rgba(255,255,255,0.6);
+            border: none; padding: 10px 15px;
+            border-radius: 12px; font-size: 0.95rem; cursor: pointer;
+            transition: all 0.3s; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;
+            flex: 1; text-align: center;
+        }
+        .tab-btn:hover { color: white; background: rgba(255,255,255,0.1); }
+        .tab-btn.active {
+            background: var(--accent-primary); color: var(--bg-dark);
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.4);
+        }
+
+        .data-container {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 10px;
+        }
+        /* Custom scrollbar */
+        .data-container::-webkit-scrollbar { width: 6px; }
+        .data-container::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 10px; }
+        .data-container::-webkit-scrollbar-thumb { background: rgba(0, 255, 204, 0.3); border-radius: 10px; }
+        .data-container::-webkit-scrollbar-thumb:hover { background: var(--accent-primary); }
+
+        .tab-content { display: none; animation: slideIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .tab-content.active { display: block; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-50px); } to { opacity: 1; transform: translateX(0); } }
+
+        /* Redesigned Cards for Sidebar */
+        .cards-list { display: flex; flex-direction: column; gap: 15px; }
+        
+        .card {
+            background: var(--card-bg); border-radius: 15px; padding: 20px;
+            border: 1px solid rgba(0, 255, 204, 0.15); 
+            backdrop-filter: blur(12px);
+            transition: all 0.3s; position: relative; overflow: hidden;
+        }
+        .card:hover { 
+            border-color: rgba(0, 255, 204, 0.6); 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.8), inset 0 0 20px rgba(0, 255, 204, 0.05); 
+            transform: translateX(10px);
+        }
+        .card::before {
+            content: ''; position: absolute; left: 0; top: 0; width: 4px; height: 100%;
+            background: linear-gradient(180deg, var(--accent-primary), transparent);
+        }
+        
+        .card h3 { color: white; margin-bottom: 8px; font-size: 1.1rem; line-height: 1.4; font-family: 'Orbitron'; }
+        .card p { margin-bottom: 10px; font-size: 0.9rem; color: #ccc; }
+        
+        .badge {
+            display: inline-block; padding: 4px 10px; border-radius: 30px;
+            font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;
+            margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+        .badge.heavy { background: linear-gradient(45deg, #FF3366, #ff6b6b); color: white; }
+        .badge.moderate { background: linear-gradient(45deg, #FFB347, #ffcc33); color: black; }
+        .badge.clear, .badge.open { background: linear-gradient(45deg, #33FF99, #00CC66); color: black; }
+        .badge.closed { background: linear-gradient(45deg, #2a2a2a, #444); color: white; border: 1px solid #FF3366; }
+        .badge.default { background: linear-gradient(45deg, var(--accent-primary), var(--accent-secondary)); color: black; }
+
+        /* Weather UI Side Panel Redesign */
+        .weather-card { text-align: center; padding: 30px 20px; }
+        .weather-temp { font-size: 4.5rem; font-weight: 900; color: white; line-height: 1; margin: 10px 0; font-family: 'Orbitron'; text-shadow: 0 0 30px rgba(0, 255, 204, 0.4); }
+        .weather-details { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px; }
+        .weather-detail-card { background: rgba(0,0,0,0.5); padding: 15px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.05); }
+        .weather-advisory { margin-top: 25px; padding: 15px; background: rgba(255, 179, 71, 0.15); border-left: 4px solid var(--warning); border-radius: 8px; color: var(--warning); font-weight: 700; font-size: 0.95rem; }
+
+        .loading { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--accent-primary); font-size: 1.1rem; font-weight: 700; letter-spacing: 2px; font-family: 'Orbitron'; text-align: center; }
+        
+        /* Spinner */
+        .spinner {
+            width: 50px; height: 50px; border: 3px solid rgba(0, 255, 204, 0.2);
+            border-top-color: var(--accent-primary); border-radius: 50%;
+            animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .error-msg { background: rgba(255, 51, 102, 0.15); border-left: 5px solid var(--danger); padding: 15px; border-radius: 10px; color: var(--danger); font-size: 1rem; font-weight: 600; }
+        
+        .toast {
+            position: fixed; bottom: 30px; right: 30px; background: rgba(10, 15, 30, 0.9);
+            color: white; padding: 20px 30px; border-radius: 15px; border-left: 5px solid var(--accent-primary);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.7); transform: translateX(150%);
+            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55); z-index: 9999; font-weight: 700;
+            backdrop-filter: blur(10px); pointer-events: none;
+        }
+        .toast.show { transform: translateX(0); }
+    </style>
+    
+    <!-- 3D Globe Dependencies -->
+    <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+    <script src="https://unpkg.com/globe.gl"></script>
+    
+    <!-- Leaflet Map Dependencies for Street Level -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+
+<div id="globe-container"></div>
+<div id="street-map" style="position: absolute; top:0; left:0; width:100%; height:100%; z-index:5; opacity:0; pointer-events:none; transition: opacity 1s ease;"></div>
+<div class="ui-layer">
+    <header class="interactive">
+        <div class="logo-container">
+            <div class="pulse-indicator"></div>
+            <div class="logo">Local<span>Pulse</span> 🌍</div>
+        </div>
+        
+        <div class="search-container">
+            <input type="text" id="location-search" class="search-input" placeholder="Enter City or Area..." onkeypress="handleSearchEnter(event)">
+            <button class="search-btn" onclick="searchLocation()">⌕</button>
+        </div>
+    </header>
+
+    <div class="side-panel interactive">
+        
+        <div class="location-header">
+            <h2 id="area-name">INITIALIZING...</h2>
+            <p id="coord-display">LAT 0.000 | LON 0.000</p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-btn active" id="btn-news" onclick="switchTab('news')">News</button>
+            <button class="tab-btn" id="btn-weather" onclick="switchTab('weather')">Weather</button>
+            <button class="tab-btn" id="btn-traffic" onclick="switchTab('traffic')">Traffic</button>
+            <button class="tab-btn" id="btn-shops" onclick="switchTab('shops')">Shops</button>
+            <button class="tab-btn" id="btn-events" onclick="switchTab('events')">Events</button>
+        </div>
+
+        <div class="data-container">
+            <div id="news-content" class="tab-content active"></div>
+            <div id="weather-content" class="tab-content"></div>
+            <div id="traffic-content" class="tab-content"></div>
+            <div id="shops-content" class="tab-content"></div>
+            <div id="events-content" class="tab-content"></div>
+        </div>
+        
+    </div>
+</div>
+
+<div class="toast" id="toast">Alert System Online.</div>
+
+<script>
+let currentArea = 'Awaiting Coordinates...';
+let currentLat = 19.0760;
+let currentLon = 72.8777;
+let latestData = { news: null, weather: null, traffic: null, shops: null, events: null };
+let activeTab = 'news';
+let worldGlobe;
+let streetMap;
+let streetMapMarkers = [];
+let isStreetView = false;
+
+document.addEventListener('DOMContentLoaded', () => {
+    initGlobe();
+    initStreetMap();
+
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                currentLat = pos.coords.latitude;
+                currentLon = pos.coords.longitude;
+                updateGlobePosition();
+                await reverseGeocode(currentLat, currentLon);
+                loadTab('news');
+            },
+            (err) => {
+                showToast("Location denied. Defaulting to Core City (Mumbai).");
+                currentArea = "Mumbai";
+                updateLocationUI("Mumbai", currentLat, currentLon);
+                updateGlobePosition();
+                loadTab('news');
+            }
+        );
+    } else {
+        currentArea = "Mumbai";
+        updateLocationUI("Mumbai", currentLat, currentLon);
+        updateGlobePosition();
+        loadTab('news');
+    }
+    
+    // Auto refresh every 5 mins
+    setInterval(refreshValues, 300000); 
+});
+
+function initGlobe() {
+    const container = document.getElementById('globe-container');
+    worldGlobe = Globe()
+      (container)
+      .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+      .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+      .backgroundColor('rgba(0,0,0,0)')
+      .pointOfView({ lat: currentLat, lng: currentLon, altitude: 2.0 })
+      .atmosphereColor('#00D2FF')
+      .atmosphereAltitude(0.15);
+
+    worldGlobe.ringsData([{ lat: currentLat, lng: currentLon }])
+      .ringColor(() => '#00FFCC')
+      .ringMaxRadius(2)
+      .ringPropagationSpeed(1)
+      .ringRepeatPeriod(1000);
+      
+    worldGlobe.controls().autoRotate = true;
+    worldGlobe.controls().autoRotateSpeed = 0.2;
+    worldGlobe.controls().enableZoom = true;
+    
+    // Listen to camera position to toggle street view
+    worldGlobe.onZoom(() => {
+        const altitude = worldGlobe.pointOfView().altitude;
+        if(altitude < 0.15 && !isStreetView) {
+            enableStreetView();
+        } else if (altitude >= 0.15 && isStreetView) {
+            disableStreetView();
+        }
+    });
+    
+    window.addEventListener('resize', () => {
+        worldGlobe.width(window.innerWidth).height(window.innerHeight);
+    });
+}
+
+function initStreetMap() {
+    streetMap = L.map('street-map', {
+        zoomControl: false,
+        attributionControl: false
+    }).setView([currentLat, currentLon], 15);
+    
+    // Colorful and bright map tiles (Esri World Street Map for better visibility)
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri'
+    }).addTo(streetMap);
+    
+    // Listen for zoom out to hand control back to the 3D globe
+    streetMap.on('zoomend', () => {
+        if(isStreetView && streetMap.getZoom() < 14) {
+            disableStreetView();
+            worldGlobe.pointOfView({ lat: currentLat, lng: currentLon, altitude: 0.2 }, 1000);
+        }
+    });
+}
+
+function enableStreetView() {
+    isStreetView = true;
+    const mapDiv = document.getElementById('street-map');
+    mapDiv.style.opacity = '1';
+    mapDiv.style.pointerEvents = 'auto'; // allow dragging the 2D map
+    document.getElementById('globe-container').style.opacity = '0';
+    streetMap.invalidateSize();
+    streetMap.setView([currentLat, currentLon], 15);
+}
+
+function disableStreetView() {
+    isStreetView = false;
+    const mapDiv = document.getElementById('street-map');
+    mapDiv.style.opacity = '0';
+    mapDiv.style.pointerEvents = 'none';
+    document.getElementById('globe-container').style.opacity = '1';
+}
+
+function updateGlobePosition() {
+    if(worldGlobe) {
+        // Fly down to a city overview on search/init, wait for manual zoom to trigger street map
+        worldGlobe.pointOfView({ lat: currentLat, lng: currentLon, altitude: 0.8 }, 3000);
+        
+        worldGlobe.ringsData([{ lat: currentLat, lng: currentLon }]);
+        
+        worldGlobe.arcsData([{
+            startLat: 0, startLng: 0,
+            endLat: currentLat, endLng: currentLon,
+            color: ['#00D2FF', '#00FFCC']
+        }])
+        .arcColor('color')
+        .arcDashLength(0.4)
+        .arcDashGap(0.2)
+        .arcDashInitialGap(() => Math.random())
+        .arcDashAnimateTime(1500)
+        .arcStroke(2);
+    }
+}
+
+async function handleSearchEnter(e) {
+    if (e.key === 'Enter') {
+        searchLocation();
+    }
+}
+
+async function searchLocation() {
+    const query = document.getElementById('location-search').value.trim();
+    if(!query) return;
+    
+    showToast(`Searching for coordinates of ${query}...`);
+    
+    try {
+        // Use free Nominatim geocoding API to find lat/lng from string
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`);
+        const data = await res.json();
+        
+        if(data && data.length > 0) {
+            currentLat = parseFloat(data[0].lat);
+            currentLon = parseFloat(data[0].lon);
+            const area = data[0].name || query;
+            
+            currentArea = area;
+            updateLocationUI(area, currentLat, currentLon);
+            updateGlobePosition();
+            
+            // Clear cache and reload data
+            latestData = { news: null, weather: null, traffic: null, shops: null, events: null };
+            document.getElementById('location-search').value = '';
+            showToast(`Target acquired: ${area}. Syncing Matrix...`);
+            loadTab(activeTab);
+            
+        } else {
+            showToast(`Error: Target '${query}' not found in global database.`);
+        }
+    } catch(e) {
+        showToast("Error pinging routing satellites.");
+    }
+}
+
+async function reverseGeocode(lat, lon) {
+    try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`);
+        const data = await res.json();
+        const area = data.address.city || data.address.town || data.address.village || data.address.suburn || data.address.county || 'Unknown Sector';
+        currentArea = area;
+        updateLocationUI(area, lat, lon);
+    } catch(e) {
+        currentArea = "Mumbai";
+        updateLocationUI("Mumbai", lat, lon);
+    }
+}
+
+function updateLocationUI(area, lat, lon) {
+    document.getElementById('area-name').textContent = area.toUpperCase();
+    document.getElementById('coord-display').textContent = `LAT ${lat.toFixed(3)} | LON ${lon.toFixed(3)}`;
+}
+
+function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 4000);
+}
+
+function switchTab(tabId) {
+    if (activeTab === tabId) return;
+    
+    activeTab = tabId;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    
+    document.getElementById('btn-' + tabId).classList.add('active');
+    document.getElementById(tabId + '-content').classList.add('active');
+    
+    if(!latestData[tabId]) {
+        loadTab(tabId);
+    } else {
+        renderData(tabId, latestData[tabId]);
+    }
+}
+
+async function refreshValues() {
+    await loadTab(activeTab);
+}
+
+function getLoaderHTML(text) {
+    return `
+        <div class="loading">
+            <div class="spinner"></div>
+            <div>[ ${text} ]</div>
+            <div style="font-size:0.8rem; color:var(--text-color); margin-top:10px; font-weight:normal">Scanning frequencies...</div>
+        </div>
+    `;
+}
+
+async function loadTab(tabId) {
+    if(currentArea === 'Awaiting Coordinates...') return;
+    const contentDiv = document.getElementById(tabId + '-content');
+    contentDiv.innerHTML = getLoaderHTML(`EXTRACTING ${currentArea.toUpperCase()} DATA`);
+    
+    try {
+        let endpoint = "";
+        if(tabId === 'news') endpoint = `/api/news?area=${encodeURIComponent(currentArea)}`;
+        if(tabId === 'weather') endpoint = `/api/weather?lat=${currentLat}&lon=${currentLon}`;
+        if(tabId === 'traffic') endpoint = `/api/traffic?area=${encodeURIComponent(currentArea)}&lat=${currentLat}&lon=${currentLon}`;
+        if(tabId === 'shops') endpoint = `/api/shops?lat=${currentLat}&lon=${currentLon}`;
+        if(tabId === 'events') endpoint = `/api/events?area=${encodeURIComponent(currentArea)}&lat=${currentLat}&lon=${currentLon}`;
+
+        const res = await fetch(endpoint);
+        if (!res.ok) throw new Error("Data retrieval failed.");
+        const json = await res.json();
+        
+        latestData[tabId] = json;
+        renderData(tabId, json);
+    } catch(e) {
+        contentDiv.innerHTML = `<div class="error-msg">SYSTEM FAILURE: ${e.message}</div>`;
+        console.error(e);
+    }
+}
+
+function renderData(tabId, data) {
+    const div = document.getElementById(tabId + '-content');
+    div.innerHTML = '';
+    let html = '';
+    
+    // Array to hold the 3D Globe map markers
+    let globeMarkers = [];
+    
+    if (tabId === 'news') {
+        html = '<div class="cards-list">';
+        data.forEach((n, idx) => {
+            html += `
+                <div class="card">
+                    <span class="badge default" style="float:right">${n.category || 'News'}</span>
+                    <h3>${n.headline}</h3>
+                    <p>${n.summary}</p>
+                    <small style="color:var(--accent-secondary); font-weight:800; display:block; margin-top:10px">${n.timeAgo}</small>
+                </div>
+            `;
+            // Random offset since news doesn't have exact lat/lon
+            let oLat = currentLat + (Math.random() - 0.5) * 0.05;
+            let oLon = currentLon + (Math.random() - 0.5) * 0.05;
+            globeMarkers.push({ lat: oLat, lng: oLon, text: '📰 ' + n.category, color: '#00D2FF' });
+        });
+        html += '</div>';
+    }
+    else if (tabId === 'weather') {
+        const w = data;
+        html = `
+            <div class="card weather-card">
+                <div class="weather-temp">${w.temp}</div>
+                <div style="font-size:1.5rem; margin-bottom: 5px; color: white; font-weight:800">${w.condition}</div>
+                <div style="color:var(--accent-secondary); font-size: 1.1rem">Feels like ${w.feelsLike}</div>
+                
+                <div class="weather-details">
+                    <div class="weather-detail-card">
+                        <div style="color:var(--text-color); font-size:0.8rem; text-transform:uppercase; letter-spacing:1px">Humidity</div>
+                        <div style="font-size:1.4rem; font-weight:900; color:white; margin-top:5px; font-family:Orbitron">${w.humidity}</div>
+                    </div>
+                    <div class="weather-detail-card">
+                        <div style="color:var(--text-color); font-size:0.8rem; text-transform:uppercase; letter-spacing:1px">Wind</div>
+                        <div style="font-size:1.4rem; font-weight:900; color:white; margin-top:5px; font-family:Orbitron">${w.wind}</div>
+                    </div>
+                    <div class="weather-detail-card" style="grid-column: span 2;">
+                        <div style="color:var(--accent-primary); font-size:0.9rem; text-transform:uppercase; letter-spacing:2px; margin-bottom:8px; font-weight:800">Forecast</div>
+                        <div style="font-size:1rem; color:white;">${w.forecast}</div>
+                    </div>
+                </div>
+                ${w.advisory ? `<div class="weather-advisory">⚠ ${w.advisory}</div>` : ''}
+            </div>
+        `;
+        globeMarkers.push({ lat: currentLat, lng: currentLon, text: `⛅ ${w.temp} | ${w.condition}`, color: '#33FF99' });
+    }
+    else if (tabId === 'traffic') {
+        html = '<div class="cards-list">';
+        data.forEach(t => {
+            const sc = (t.status || '').toLowerCase();
+            const badgeClass = sc.includes('heavy') ? 'heavy' : (sc.includes('mod') ? 'moderate' : 'clear');
+            const color = sc.includes('heavy') ? '#FF3366' : (sc.includes('mod') ? '#FFB347' : '#33FF99');
+            
+            html += `
+                <div class="card">
+                    <span class="badge ${badgeClass}" style="float:right">${t.status}</span>
+                    <h3>${t.road}</h3>
+                    <p>${t.detail}</p>
+                </div>
+            `;
+            if(t.lat) globeMarkers.push({ lat: t.lat, lng: t.lon, text: `🚗 ${t.status}`, color: color });
+        });
+        html += '</div>';
+    }
+    else if (tabId === 'shops') {
+        html = '<div class="cards-list">';
+        data.forEach(s => {
+            const badgeClass = s.isOpen ? 'open' : 'closed';
+            const badgeText = s.isOpen ? 'ONLINE' : 'OFFLINE';
+            const color = s.isOpen ? '#00FFCC' : '#FF3366';
+            
+            html += `
+                <div class="card">
+                    <span class="badge ${badgeClass}" style="float:right">${badgeText}</span>
+                    <h3 style="margin-right:80px; font-family:Orbitron; letter-spacing:1px">${s.name}</h3>
+                    <p style="color:var(--accent-primary); font-weight:800; text-transform:uppercase; font-size:0.85rem; margin-top:5px; letter-spacing:1px">${s.type}</p>
+                    <p style="margin-top:10px; background:rgba(0,0,0,0.3); padding:8px; border-radius:5px; display:inline-block; font-size:0.85rem;">CYCLE: <span style="color:white; font-weight:700">${s.hours}</span></p>
+                </div>
+            `;
+            if(s.lat) globeMarkers.push({ lat: s.lat, lng: s.lon, text: `🏪 ${s.name}`, color: color });
+        });
+        html += '</div>';
+    }
+    else if (tabId === 'events') {
+        html = '<div class="cards-list">';
+        data.forEach(e => {
+            html += `
+                <div class="card">
+                    <span class="badge default" style="float:right">${e.type || 'Event'}</span>
+                    <h3 style="font-family:Orbitron; font-size:1rem;">${e.title}</h3>
+                    <p style="color:var(--accent-primary); font-weight:800; margin-bottom:12px; letter-spacing:1px; background:rgba(0,0,0,0.4); padding:8px; border-radius:5px; font-size:0.85rem;">📍 ${e.location} <br>📅 ${e.date}</p>
+                    <p style="font-size:0.9rem">${e.description}</p>
+                </div>
+            `;
+            if(e.lat) globeMarkers.push({ lat: e.lat, lng: e.lon, text: `🎟️ ${e.type}`, color: '#00D2FF' });
+        });
+        html += '</div>';
+    }
+    
+    div.innerHTML = html;
+    
+    // Plot markers onto the 3D globe map directly!
+    worldGlobe.htmlElementsData(globeMarkers)
+        .htmlElement(d => {
+            const el = document.createElement('div');
+            el.innerHTML = d.text;
+            el.style.color = '#fff';
+            el.style.background = `rgba(5, 10, 20, 0.8)`;
+            el.style.padding = '6px 12px';
+            el.style.borderRadius = '10px';
+            el.style.border = `2px solid ${d.color}`;
+            el.style.boxShadow = `0 0 15px ${d.color}`;
+            el.style.fontSize = '12px';
+            el.style.fontWeight = 'bold';
+            el.style.pointerEvents = 'auto'; // Make clickable
+            el.style.cursor = 'pointer';
+            el.style.fontFamily = 'Inter, sans-serif';
+            el.style.whiteSpace = 'nowrap';
+            
+            // Interaction to focus zoom on click and trigger street view
+            el.onclick = () => {
+                worldGlobe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.1 }, 1500);
+            };
+            return el;
+        });
+        
+    // Also plot markers on the Street Map
+    streetMapMarkers.forEach(m => streetMap.removeLayer(m));
+    streetMapMarkers = [];
+    
+    globeMarkers.forEach(d => {
+        const markerIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: `<div style="background: rgba(5,10,20,0.9); border: 2px solid ${d.color}; color: white; padding: 4px 8px; border-radius: 8px; font-weight: bold; white-space: nowrap; font-size: 11px; box-shadow: 0 0 10px ${d.color};">${d.text}</div>`,
+            iconSize: [null, null]
+        });
+        const marker = L.marker([d.lat, d.lng], {icon: markerIcon}).addTo(streetMap);
+        streetMapMarkers.push(marker);
+    });
+}
+
+// Ensure map resizing works properly if window changes while street map is active
+window.addEventListener('resize', () => {
+    if(streetMap) streetMap.invalidateSize();
+});
+
+window.onload = () => {
+   console.log("LocalPulse Planetary Matrix Engaged.");
+};
+</script>
+</body>
+</html>
